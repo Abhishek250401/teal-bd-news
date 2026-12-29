@@ -1,6 +1,7 @@
 // Decides which stories belong to which company, and how important they are.
 const E = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const word = s => new RegExp('(?<![A-Za-z0-9])' + E(s).replace(/\s+/g, '\\s+') + '(?![A-Za-z0-9])', /^[A-Z0-9]{2,5}$|^[A-Z][a-z]+[A-Z]/.test(s) ? '' : 'i');
+// A name must start with a capital or digit in the story, so "reliance" the word is not Reliance the company.
+const word = s => { const r = new RegExp('(?<![A-Za-z0-9])' + E(s).replace(/\s+/g, '\\s+') + '(?![A-Za-z0-9])', /^[A-Z0-9]{2,5}$|^[A-Z][a-z]+[A-Z]/.test(s) ? '' : 'i'); return { test: t => { const m = r.exec(t); return !!m && (!/^[A-Z]/.test(s) || [...t.matchAll(new RegExp(r.source, 'g' + r.flags))].some(x => /^[A-Z]/.test(x[0]))); } }; };
 const TAIL = /\s+(energy|energies|power|solar|group|systems|solutions|tech|technologies|chemicals|limited|ltd)\.?$/i;
 export const BATT = /batter(y|ies)|\bBESS\b|energy[- ]storage|storage (system|project|capacity|tender)|gigafactor|lithium|li-ion|sodium[- ]ion|\bcells?\b(?=.*(plant|factory|manufactur|GWh|batter))|\b[\d.,]+\s?(GWh|MWh)\b|\bACC\b/i;
 const FACT = /\b(plants?|factor(y|ies)|gigafactor(y|ies)|manufactur\w*|assembly lines?|production lines?|unit|facility|facilities)\b/i;
