@@ -1,7 +1,7 @@
 // Reads public news feeds, keeps stories about the watchlist, and saves them locked.
 // This log is public on GitHub: never print company names or titles here.
 import { open, save, newSalt } from './lock.mjs';
-import { matcher, noise, signal, market } from './rules.mjs';
+import { matcher, noise, signal, market, industry } from './rules.mjs';
 import { pathToFileURL } from 'node:url';
 
 export const FEEDS = [ // name, address, can older pages be read
@@ -14,6 +14,11 @@ export const FEEDS = [ // name, address, can older pages be read
   ['Business Standard', 'https://www.business-standard.com/rss/companies-101.rss', 0],
   ['Saur Energy', 'https://www.saurenergy.com/rss', 0],
   ['electrive', 'https://www.electrive.com/feed/', 1],
+  ['SolarQuarter', 'https://solarquarter.com/feed/', 1],
+  ['EVreporter', 'https://evreporter.com/feed/', 1],
+  ['Batteries News', 'https://batteriesnews.com/feed/', 1],
+  ['Battery-News', 'https://www.battery-news.de/en/feed/', 1],
+  ['BatteryTechOnline', 'https://www.batterytechonline.com/rss.xml', 0],
 ];
 const DAY = 864e5, KEEP = 200, wait = ms => new Promise(r => setTimeout(r, ms));
 const ist = t => new Date(+t + 330 * 6e4).toISOString().slice(0, 10);
@@ -35,16 +40,24 @@ const get = async u => { const r = await fetch(u, { headers: { 'user-agent': 'Te
 export function sort(list, state, companies, now = Date.now()) {
   const who = matcher(companies), from = ist(now - KEEP * DAY), today = ist(now), titles = new Set(Object.values(state.news).map(n => n.title.toLowerCase()));
   let n = 0, m = 0;
+  state.industry ||= {};
+  const seen = new Set(Object.values(state.industry).map(n => n.title.toLowerCase()));
+  for (const [k, n] of Object.entries(state.news)) if (!state.industry[k]) list.push({ ...n, text: n.summary, id: k });
   for (const i of list) {
     if (!i.date || i.date < from || i.date > today || noise(i.title)) continue;
     const ids = who(i.title, i.text), k = hash(norm(i.url)), old = state.news[k];
+    const f = !i.kind || i.kind === 'news' ? industry(i.title, i.text, i.source, ids.length > 0) : null, j = i.id || k;
+    if (f && !state.industry[j] && !seen.has(i.title.toLowerCase())) { seen.add(i.title.toLowerCase()); state.industry[j] = { title: i.title, url: i.url, source: i.source, date: i.date, summary: i.text.split(' ').slice(0, 22).join(' ') + (i.text.split(' ').length > 22 ? '…' : ''), ...f, found: now }; }
+    if (i.id) continue;
     if (old) { for (const c of ids) if (!old.companies.includes(c)) old.companies.push(c); continue; }
     if (ids.length) {
       if (titles.has(i.title.toLowerCase())) continue; titles.add(i.title.toLowerCase()); delete state.market[k];
       state.news[k] = { companies: ids, kind: i.kind || 'news', title: i.title, url: i.url, source: i.source, date: i.date, signal: signal(i.title, i.text), summary: short(i.text), action: '', unsure: false, found: now }; n++;
     } else if (!i.kind && market(i.title, i.text) && !state.market[k]) { state.market[k] = { title: i.title, url: i.url, source: i.source, date: i.date, summary: short(i.text), found: now }; m++; }
   }
-  for (const K of ['news', 'market']) for (const [k, v] of Object.entries(state[K])) if (v.date ? v.date < from : now - v.found > KEEP * DAY) delete state[K][k];
+  for (const K of ['news', 'market', 'industry']) for (const [k, v] of Object.entries(state[K])) if (v.date ? v.date < from : now - v.found > KEEP * DAY) delete state[K][k];
+  const world = Object.entries(state.industry).filter(([, v]) => !v.india).sort((a, b) => b[1].date.localeCompare(a[1].date));
+  for (const [k] of world.slice(1500)) delete state.industry[k]; // keeps the file small
   return [n, m];
 }
 
@@ -55,10 +68,10 @@ async function main() {
   const load = async f => { try { return { ...await open(dir + f, pw), moved: false }; } catch (e) { if (prev) return { ...await open(dir + f, prev), moved: true }; throw e; } };
   let C, N;
   try { C = await load('companies.lock'); N = await load('news.lock'); } catch { console.log('::error::The password does not open the data files. Check SITE_PASSWORD.'); process.exitCode = 1; return; }
-  const state = { news: {}, market: {}, leads: {}, checked: {}, ...N.data }, now = Date.now(), ids = Object.keys(C.data), fresh = !state.back, list = [], down = [];
+  const state = { news: {}, market: {}, leads: {}, checked: {}, ...N.data }, now = Date.now(), ids = Object.keys(C.data), fresh = !state.back, wide = fresh || !state.wide, list = [], down = [];
   for (const [name, url, pages] of FEEDS) {
     try {
-      for (let p = 1; p <= (pages ? fresh ? 25 : 2 : 1); p++) {
+      for (let p = 1; p <= (pages ? wide ? 25 : 2 : 1); p++) {
         let L; try { L = items(await get(p > 1 ? url + '?paged=' + p : url)); } catch (e) { if (p > 1) break; throw e; }
         list.push(...L.map(i => ({ ...i, source: name })));
         if (!L.length || (L.at(-1).date && L.at(-1).date < ist(now - KEEP * DAY))) break;
@@ -92,10 +105,10 @@ async function main() {
   if (!list.length) return console.log('::warning::No feed could be read this time. Old news is kept.');
   const [n, m] = sort(list, state, C.data, now);
   for (const id of ids) state.checked[id] = now;
-  state.updated = now; state.back = true; state.down = down;
+  state.updated = now; state.back = state.wide = true; state.down = down;
   const salt = N.moved ? newSalt() : N.salt;
   await save(dir + 'news.lock', state, pw, salt);
   if (C.moved) await save(dir + 'companies.lock', C.data, pw, salt);
-  console.log(`${list.length} items read, ${n} new stories, ${m} market stories. Sources not reached: ${down.join(', ') || 'none'}.`);
+  console.log(`${list.length} items read, ${n} new stories, ${m} market stories, ${Object.keys(state.industry).length} industry stories kept. Sources not reached: ${down.join(', ') || 'none'}.`);
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();

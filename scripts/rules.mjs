@@ -34,3 +34,23 @@ export const signal = (title, text = '') => {
   return b && (USE.test(title) || FACT.test(title) || PLAN.test(title)) ? 'useful' : 'fyi';
 };
 export const market = (title, text) => BATT.test(title) && FACT.test(title) && !FARM.test(title) && INDIA.test(title + ' ' + text) && !noise(title);
+
+// Industry tab: every story about BESS or cell making, sorted into India and International.
+const STORE = /\bBESS\b|batter(y|ies)[- ](energy[- ])?storage|energy[- ]storage|storage (system|project|capacity|tender|plant)|grid[- ]scale|\d\s?[GM]Wh/i;
+const CELL = /batter(y|ies) cells?|(?<!solar |PV |fuel )\bcell (plant|factory|manufactur\w*|production|maker|line|capacity)|gigafactor|\bACC\b|li(thium)?[- ]ion|sodium[- ]ion|solid[- ]state batter|cathode|\banodes?\b|electrolyte|(prismatic|cylindrical|pouch) cells?|batter(y|ies) (material|plant|factory|factories|manufactur\w*|production|maker|makers|giant)|\bLFP\b/i;
+const MAKE = /\b(factor(y|ies)|gigafactor(y|ies)|manufactur\w*|assembly|production|produce[sd]?|cell plants?|battery plants?|(BESS|battery|cell|lithium)[\w -]{0,20} (plant|facility|unit)|pilot line|production line)\b/i;
+const PROJ = /\b(tenders?|auctions?|commission\w*|PPA|project|projects|MWh|GWh|bids?|awarded|wins?|orders?|connect(s|ed)|energis\w+|energiz\w+|under construction|breaks ground|operational|developer)\b/i;
+const INDIAN = /\b(INR|Rs\.?|SECI|NTPC|NHPC|SJVN|GUVNL|MSEDCL|NVVN|MNRE|CEA|CERC|Ministry of (Power|Heavy)|Adani|Tata|Reliance|Waaree|Ola Electric|Exide|Amara Raja|JSW|ACME|ReNew|Avaada|Vikram Solar|Premier Energies|Kerala|Ladakh|Delhi|Bikaner|Khavda)\b/;
+const ABROAD = /\b(US|USA|U\.S\.|UK|EU|America\w*|United (States|Kingdom)|Europe\w*|China|Chinese|German\w*|France|French|Spain|Spanish|Ital(y|ian)|Poland|Polish|Hungar\w*|Sweden|Swedish|Norw\w*|Finland|Finnish|Denmark|Danish|Netherlands|Dutch|Belgi\w*|Austria\w*|Swiss|Switzerland|Portug\w*|Greece|Greek|Bulgaria\w*|Romania\w*|Czech|Slovak\w*|Serbia\w*|Ukrain\w*|Turk\w*|Ireland|Scotland|Australia\w*|Japan\w*|Korea\w*|Taiwan\w*|Vietnam\w*|Thai\w*|Malaysia\w*|Indonesia\w*|Philippin\w*|Singapore|Canad\w*|Mexic\w*|Brazil\w*|Chile\w*|Argentin\w*|Colombia\w*|Peru|Saudi|UAE|Abu Dhabi|Dubai|Oman|Israel\w*|Egypt\w*|Morocc\w*|South Africa\w*|Kenya|Nigeria|Pakistan|Bangladesh|Sri Lanka|Nepal|Texas|California|Nevada|Arizona|Michigan|Ohio|Queensland|New South Wales|Victoria|Ontario|CATL|BYD|LG Energy|Samsung SDI|SK On|Northvolt|Tesla|Hithium|EVE Energy|Gotion|Fluence|Panasonic)\b/;
+const HOME = new Set(['Mercom India', 'pv magazine India', 'Renewable Watch', 'Business Standard', 'Saur Energy', 'SolarQuarter', 'EVreporter']);
+export function industry(title, text, source, known) {
+  if (noise(title) || !(STORE.test(title) || CELL.test(title) || /batter(y|ies)/i.test(title) || (/\bstorage\b/i.test(title) && STORE.test(text)))) return null;
+  const seg = [STORE.test(title) && 'BESS', CELL.test(title) && 'Cell'].filter(Boolean);
+  if (!seg.length) { if (STORE.test(text)) seg.push('BESS'); if (CELL.test(text)) seg.push('Cell'); }
+  if (!seg.length && PROJ.test(title) && !/\b(EVs?|electric|vehicles?|cars?|bus(es)?|swap\w*|scooters?|recycl\w*)\b/i.test(title)) seg.push('BESS');
+  if (!seg.length) return null;
+  const type = MAKE.test(title) ? 'factory' : PROJ.test(title) ? 'project' : 'other';
+  const here = INDIA.test(title) || INDIAN.test(title), away = ABROAD.test(title);
+  const india = here || (!away && (known || HOME.has(source) || INDIA.test(text)));
+  return india || type !== 'other' ? { seg, type, india } : null;
+}

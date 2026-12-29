@@ -1,9 +1,9 @@
 name: Update news and site
 on:
   schedule:
-    - cron: "11 2 * * *"   # 7:41 am India time
-    - cron: "11 8 * * *"   # 1:41 pm
-    - cron: "11 14 * * *"  # 7:41 pm
+    - cron: "17 2 * * *"   # 7:47 am India time
+    - cron: "17 8 * * *"   # 1:47 pm
+    - cron: "17 14 * * *"  # 7:47 pm
   workflow_dispatch:
   push:
     branches: [main, master]
