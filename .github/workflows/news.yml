@@ -1,0 +1,45 @@
+name: Update news and site
+on:
+  schedule:
+    - cron: "11 2 * * *"   # 7:41 am India time
+    - cron: "11 8 * * *"   # 1:41 pm
+    - cron: "11 14 * * *"  # 7:41 pm
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: news
+  cancel-in-progress: false
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: github-pages
+      url: ${{ steps.site.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v6
+      - name: Find news
+        run: node scripts/fetch.mjs
+        env:
+          SITE_PASSWORD: ${{ secrets.SITE_PASSWORD }}
+          SITE_PASSWORD_OLD: ${{ secrets.SITE_PASSWORD_OLD }}
+          YT_KEY: ${{ secrets.YT_KEY }}
+      - name: Save the locked news
+        run: |
+          git config user.name "news-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data
+          git diff --cached --quiet || { git commit -m "Update news"; git pull --rebase -X theirs; git push; }
+      - name: Collect site files
+        run: mkdir -p _site/data && cp index.html robots.txt _site/ && cp data/*.lock _site/data/
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+      - id: site
+        uses: actions/deploy-pages@v4
